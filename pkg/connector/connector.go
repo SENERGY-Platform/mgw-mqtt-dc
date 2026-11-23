@@ -32,11 +32,17 @@ import (
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/util"
 )
 
+// DefaultUpdateRetryDelay is the delay before the first retry of a failed topic update.
+const DefaultUpdateRetryDelay = 15 * time.Second
+
 type Connector struct {
 	mgwClient             MgwClient
 	config                configuration.Config
 	updateTickerDuration  time.Duration
-	updateTicker          *time.Ticker
+	retryDelay            time.Duration // first retry delay after a failed update, doubled per consecutive failure
+	updateFailures        int           // consecutive failed updates, guarded by updateFailuresMux
+	updateFailuresMux     sync.Mutex
+	updateResult          chan struct{} // wakes the update loop after RefreshDeviceInfo, so that it reschedules
 	topicDescProvider     TopicDescriptionProvider
 	commandMqttClient     MqttClient
 	eventMqttClient       MqttClient
@@ -113,6 +119,8 @@ func NewWithFactories(ctx context.Context, config configuration.Config, topicDes
 	result = &Connector{
 		config:                config,
 		topicDescProvider:     topicDescProvider,
+		retryDelay:            DefaultUpdateRetryDelay,
+		updateResult:          make(chan struct{}, 1),
 		commandMqttClient:     commandMqttClient,
 		eventMqttClient:       eventMqttClient,
 		eventTopicRegister:    util.NewSyncMap[TopicDescription](),
@@ -143,7 +151,39 @@ func (this *Connector) RefreshDeviceInfo() {
 		this.config.GetLogger().Error("unable to update device registry after refresh notification", "error", err)
 		this.mgwClient.SendClientError("unable to update device registry after refresh notification: " + util.MgwErrorMessage(err))
 	}
+	this.recordUpdate(err)
+	// runs inside the on-connect handler of the mgw client and must not block
+	select {
+	case this.updateResult <- struct{}{}:
+	default:
+	}
 	return
+}
+
+// recordUpdate counts consecutive failed updates, which shorten the delay of the next update.
+func (this *Connector) recordUpdate(err error) {
+	this.updateFailuresMux.Lock()
+	defer this.updateFailuresMux.Unlock()
+	if err != nil {
+		this.updateFailures++
+	} else {
+		this.updateFailures = 0
+	}
+}
+
+// nextUpdateDelay is the update period after a success and the retry delay, doubled per further failure and capped at the update period, after a failure.
+func (this *Connector) nextUpdateDelay() time.Duration {
+	this.updateFailuresMux.Lock()
+	failures := this.updateFailures
+	this.updateFailuresMux.Unlock()
+	if failures == 0 {
+		return this.updateTickerDuration
+	}
+	delay := this.retryDelay
+	for i := 1; i < failures && delay < this.updateTickerDuration; i++ {
+		delay *= 2
+	}
+	return min(max(delay, 1), this.updateTickerDuration)
 }
 
 func (this *Connector) start(ctx context.Context) (err error) {
@@ -169,26 +209,7 @@ func (this *Connector) startPeriodicalTopicRegistryUpdate(ctx context.Context) (
 			this.mgwClient.SendClientError("unable to parse update period as duration: " + util.MgwErrorMessage(err))
 			return err
 		}
-		this.updateTicker = time.NewTicker(this.updateTickerDuration)
-
-		go func() {
-			<-ctx.Done()
-			this.updateTicker.Stop()
-		}()
-		go func() {
-			for {
-				select {
-				case <-ctx.Done():
-					return
-				case <-this.updateTicker.C:
-					err = this.updateTopics()
-					if err != nil {
-						this.config.GetLogger().Error("unable to update topic registry", "error", err)
-						this.mgwClient.SendClientError(util.MgwErrorMessage(err))
-					}
-				}
-			}
-		}()
+		go this.runPeriodicalTopicRegistryUpdate(ctx)
 	}
 	return nil
 }
@@ -206,4 +227,24 @@ func (this *Connector) splitTopicDescriptions(topics []TopicDescription) (events
 		}
 	}
 	return
+}
+
+func (this *Connector) runPeriodicalTopicRegistryUpdate(ctx context.Context) {
+	timer := time.NewTimer(this.nextUpdateDelay())
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+			err := this.updateTopics()
+			if err != nil {
+				this.config.GetLogger().Error("unable to update topic registry", "error", err)
+				this.mgwClient.SendClientError(util.MgwErrorMessage(err))
+			}
+			this.recordUpdate(err)
+		case <-this.updateResult:
+		}
+		timer.Reset(this.nextUpdateDelay())
+	}
 }

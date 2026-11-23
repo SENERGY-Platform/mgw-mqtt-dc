@@ -21,6 +21,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/topicdescription"
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/util"
 
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/mgw"
@@ -33,7 +34,11 @@ func (this *Connector) updateTopics() (err error) {
 		return errors.New("missing topicDescProvider")
 	}
 	topics, err := this.topicDescProvider(this.config, this.devicerepo)
-	if err != nil {
+	var generationErr error
+	if errors.Is(err, topicdescription.ErrGeneration) {
+		// the descriptions that could be loaded are applied anyway, the error is returned afterwards to trigger a retry
+		generationErr = err
+	} else if err != nil {
 		return err
 	}
 
@@ -207,7 +212,7 @@ func (this *Connector) updateTopics() (err error) {
 		}
 	}
 
-	return nil
+	return generationErr
 }
 
 // deviceIsActive reports whether the device is registered at the mgw.

@@ -36,7 +36,7 @@ String. Client-Id used for response subscriptions and command publications to th
 Boolean.
 
 #### update_period
-String. Duration. Interval between updates of Device-Informations. 
+String. Duration. Interval between updates of Device-Informations. If an update fails, for example because the generator cannot reach the device repository, it is retried after 15s, then after twice the delay per further failure, at most after this interval.
 
 #### device_descriptions_dir
 String. Directory. Location of Topic-Descriptions.

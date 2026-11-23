@@ -93,7 +93,11 @@ func TopicDescriptionsConverter[T TopicDescription](from []T) []TopicDescription
 }
 
 func NewTopicDescriptionProvider[T TopicDescription](f GenericTopicDescriptionProvider[T]) (result TopicDescriptionProvider) {
-	return util.FMap2(f, TopicDescriptionsConverter[T])
+	// the descriptions are converted even if f returns an error, because a failed generation comes with loadable descriptions
+	return func(config configuration.Config, deviceRepo *devicerepo.DeviceRepo) ([]TopicDescription, error) {
+		topics, err := f(config, deviceRepo)
+		return TopicDescriptionsConverter(topics), err
+	}
 }
 
 func NewMgwFactory[MgwClientType MgwClient](f GenericMgwFactory[MgwClientType]) (result MgwFactory) {

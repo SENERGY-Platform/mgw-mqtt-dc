@@ -17,6 +17,8 @@
 package topicdescription
 
 import (
+	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/configuration"
@@ -25,19 +27,28 @@ import (
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/topicdescription/model"
 )
 
+// ErrGeneration marks a failed generation of topic descriptions. LoadWithGenerator returns it together with the
+// descriptions that could be loaded from the directories anyway.
+var ErrGeneration = errors.New("unable to generate topic descriptions")
+
 func LoadWithGenerator(config configuration.Config, repo *devicerepo.DeviceRepo) (topicDescriptions []model.TopicDescription, err error) {
-	defer func() {
-		topicDescriptions, err = LoadDir(config.DeviceDescriptionsDir)
-	}()
+	generationErr := generate(config, repo)
+	topicDescriptions, err = LoadDir(config.DeviceDescriptionsDir)
+	if generationErr != nil {
+		slog.Warn("unable to generate topic descriptions", "error", generationErr)
+		if err != nil {
+			// without ErrGeneration the caller discards the possibly partial descriptions
+			return topicDescriptions, errors.Join(err, generationErr)
+		}
+		return topicDescriptions, fmt.Errorf("%w: %w", ErrGeneration, generationErr)
+	}
+	return topicDescriptions, err
+}
+
+func generate(config configuration.Config, repo *devicerepo.DeviceRepo) error {
 	devices, deviceTypes, err := generator.GetDeviceInfos(repo, config.GeneratorFilterDevicesByAttribute)
 	if err != nil {
-		slog.Warn("unable to generate topic descriptions", "error", err)
-		return nil, err
+		return err
 	}
-	err = generator.Store(generator.GenerateTopicDescriptions(devices, deviceTypes, config.GeneratorTruncateDevicePrefix), config.GeneratorDeviceDescriptionsDir)
-	if err != nil {
-		slog.Warn("unable to generate topic descriptions", "error", err)
-		return nil, err
-	}
-	return
+	return generator.Store(generator.GenerateTopicDescriptions(devices, deviceTypes, config.GeneratorTruncateDevicePrefix), config.GeneratorDeviceDescriptionsDir)
 }
