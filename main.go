@@ -27,11 +27,26 @@ import (
 
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/configuration"
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/connector"
+	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/health"
 )
 
 func main() {
 	configLocation := flag.String("config", "config.json", "configuration file")
+	healthcheck := flag.Bool("healthcheck", false, "check the status file written by the running connector and exit with 0 if healthy")
+	healthFile := flag.String("health-file", "", "status file for -healthcheck (default: env HEALTH_FILE, then "+health.DefaultFile+")")
 	flag.Parse()
+
+	if *healthcheck {
+		// deliberately reads no config and opens no connections
+		path := *healthFile
+		if path == "" {
+			path = os.Getenv("HEALTH_FILE")
+		}
+		if path == "" {
+			path = health.DefaultFile
+		}
+		os.Exit(health.Check(path, time.Now(), os.Stdout))
+	}
 
 	config, err := configuration.Load(*configLocation)
 	if err != nil {

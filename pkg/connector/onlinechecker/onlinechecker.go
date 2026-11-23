@@ -20,8 +20,10 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/configuration"
+	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/health"
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/mgw"
 	"github.com/SENERGY-Platform/models/go/models"
 )
@@ -31,7 +33,12 @@ func New[T TopicDesc](config configuration.Config, devicerepo DeviceRepo) (resul
 	if err != nil {
 		return result, err
 	}
+	window, err := time.ParseDuration(config.OnlineCheckHealthWindow)
+	if err != nil {
+		window = health.DefaultWindow // empty or invalid
+	}
 	return &Checker[T]{
+		health:                               health.NewTracker(window, int(config.OnlineCheckHealthMinFailures)),
 		marshaller:                           m,
 		repo:                                 devicerepo,
 		config:                               config,
@@ -63,6 +70,12 @@ type Checker[T TopicDesc] struct {
 	serviceImplementsOnlineFunctionIndex map[string]bool
 	deviceUsesOnlineFunctionIndex        map[string]bool
 	repo                                 DeviceRepo
+	health                               *health.Tracker
+}
+
+// Health reports whether the evaluation of the online state works.
+func (this *Checker[T]) Health() *health.Tracker {
+	return this.health
 }
 
 func (this *Checker[T]) Preprocess(topics []T) error {
@@ -136,18 +149,21 @@ func (this *Checker[T]) CheckAndStoreState(desc T, retained bool, payload []byte
 	service, err := this.getService(desc)
 	if err != nil {
 		this.config.GetLogger().Error("unable to get service", "error", err)
+		this.health.RecordFailure(err)
 		return "", true
 	}
 
 	msg, err := this.serialize(service, payload)
 	if err != nil {
 		this.config.GetLogger().Error("unable to serialize", "error", err)
+		this.health.RecordFailure(err)
 		return "", true
 	}
 
 	result, err := this.marshaller.Unmarshal(service, this.config.OnlineCheckFunctionId, this.config.OnlineCheckBooleanCharacteristicId, msg)
 	if err != nil {
 		this.config.GetLogger().Error("unable to unmarshal", "error", err, "service_id", service.Id, "function_id", this.config.OnlineCheckFunctionId, "characteristic_id", this.config.OnlineCheckBooleanCharacteristicId, "payload", fmt.Sprintf("%#v", msg))
+		this.health.RecordFailure(err)
 		return "", true
 	}
 
@@ -157,8 +173,10 @@ func (this *Checker[T]) CheckAndStoreState(desc T, retained bool, payload []byte
 			state = mgw.Online
 		}
 		this.store(desc, state)
+		this.health.RecordSuccess()
 		return state, false
 	} else {
+		this.health.RecordFailure(fmt.Errorf("online function returned %T instead of bool", result))
 		return "", true
 	}
 }

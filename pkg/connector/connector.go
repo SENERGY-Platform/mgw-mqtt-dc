@@ -25,6 +25,7 @@ import (
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/connector/onlinechecker"
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/devicerepo"
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/devicerepo/auth"
+	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/health"
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/mgw"
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/mqtt"
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/topicdescription"
@@ -48,6 +49,7 @@ type Connector struct {
 	onlineCheck           OnlineChecker
 	devicerepo            *devicerepo.DeviceRepo
 	activatedDevices      *ActivatedDevices
+	healthTracker         *health.Tracker
 }
 
 type OnlineChecker interface {
@@ -120,6 +122,7 @@ func NewWithFactories(ctx context.Context, config configuration.Config, topicDes
 		onlineCheck:           checker,
 		devicerepo:            repo,
 		activatedDevices:      activatedDevices,
+		healthTracker:         checker.Health(),
 	}
 	result.MaxCorrelationIdAge, err = time.ParseDuration(config.MaxCorrelationIdAge)
 	if err != nil {
@@ -144,6 +147,13 @@ func (this *Connector) RefreshDeviceInfo() {
 }
 
 func (this *Connector) start(ctx context.Context) (err error) {
+	if this.config.HealthFile != "-" {
+		path := this.config.HealthFile
+		if path == "" {
+			path = health.DefaultFile
+		}
+		go health.Run(ctx, path, this.healthTracker, this.config.GetLogger())
+	}
 	err = this.startPeriodicalTopicRegistryUpdate(ctx)
 	if err != nil {
 		return err

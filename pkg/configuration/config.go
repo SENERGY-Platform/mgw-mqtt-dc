@@ -75,6 +75,10 @@ type Config struct {
 	OnlineCheckFunctionId              string `json:"online_check_function_id"`
 	OnlineCheckBooleanCharacteristicId string `json:"online_check_boolean_characteristic_id"`
 
+	OnlineCheckHealthWindow      string `json:"online_check_health_window"`       // duration; empty means 15m
+	OnlineCheckHealthMinFailures int64  `json:"online_check_health_min_failures"` // <= 0 means 3
+	HealthFile                   string `json:"health_file"`                      // empty means /tmp/mgw-mqtt-dc-health, "-" disables the file
+
 	ProtocolDescription   models.Protocol `json:"protocol_description"`
 	ProtocolDataFieldName string          `json:"protocol_data_field_name"`
 

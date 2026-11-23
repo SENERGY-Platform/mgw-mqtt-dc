@@ -36,6 +36,10 @@
     "online_check_function_id": "urn:infai:ses:measuring-function:b8791b17-cf01-467f-87cf-da2271fffb6d",
     "online_check_boolean_characteristic_id": "urn:infai:ses:characteristic:7dc1bb7e-b256-408a-a6f9-044dc60fdcf5",
 
+    "online_check_health_window": "15m",
+    "online_check_health_min_failures": 3,
+    "health_file": "/tmp/mgw-mqtt-dc-health",
+
     "protocol_description": {
         "constraints": [
             "senergy_connector_local_id"

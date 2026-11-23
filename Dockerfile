@@ -20,4 +20,6 @@ RUN mkdir -m 666 -p topicdescriptions/userdefined topicdescriptions/generated
 
 EXPOSE 8080
 
+HEALTHCHECK --interval=60s --timeout=10s --start-period=120s --retries=3 CMD ["./app", "-healthcheck"]
+
 ENTRYPOINT ["./app"]
