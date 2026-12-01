@@ -17,6 +17,7 @@
 package onlinechecker
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 
@@ -44,7 +45,7 @@ func NewMarshaller(deviceRepo DeviceRepoForMarshaller) (result *Marshaller, err 
 		return result, err
 	}
 	result = &Marshaller{
-		marshaller: v2.New(marshallerconfig.Config{Debug: false}, c, deviceRepo),
+		marshaller: v2.New(marshallerconfig.Config{Debug: false}, converterAdapter{c}, deviceRepo),
 		deviceRepo: deviceRepo,
 	}
 	return result, nil
@@ -57,7 +58,7 @@ func (this *Marshaller) Unmarshal(service models.Service, functionId string, tar
 	}
 
 	//no protocol is needed because we provide a serialized message
-	value, err = this.marshaller.Unmarshal(models.Protocol{}, service, targetCharacteristic, path, nil, message)
+	value, err = this.marshaller.Unmarshal(context.Background(), models.Protocol{}, service, targetCharacteristic, path, nil, message)
 	return value, err
 }
 
@@ -68,7 +69,7 @@ func (this *Marshaller) getPath(functionId string, service models.Service) (stri
 	paths := this.marshaller.GetOutputPaths(service, functionId, nil)
 	if len(paths) > 1 {
 		var err error
-		paths, err = this.marshaller.SortPathsByAspectDistance(this.deviceRepo, service, nil, paths)
+		paths, err = this.marshaller.SortPathsByAspectDistance(context.Background(), aspectRepoAdapter{this.deviceRepo}, service, nil, paths)
 		if err != nil {
 			slog.Error("unable to sort paths by aspect distance", "error", err)
 			return "", fmt.Errorf("%v", err.Error())
@@ -79,4 +80,26 @@ func (this *Marshaller) getPath(functionId string, service models.Service) (stri
 		return "", fmt.Errorf("%v", "no output path found for criteria")
 	}
 	return paths[0], nil
+}
+
+// converterAdapter gives the local converter the context-taking signature marshaller v0.4 expects.
+type converterAdapter struct {
+	converter *converter.Converter
+}
+
+func (this converterAdapter) Cast(_ context.Context, in interface{}, from v2.CharacteristicId, to v2.CharacteristicId) (interface{}, error) {
+	return this.converter.Cast(in, from, to)
+}
+
+func (this converterAdapter) CastWithExtension(_ context.Context, in interface{}, from v2.CharacteristicId, to v2.CharacteristicId, extensions []models.ConverterExtension) (interface{}, error) {
+	return this.converter.CastWithExtension(in, from, to, extensions)
+}
+
+// aspectRepoAdapter gives the device repository the context-taking GetAspectNode marshaller v0.4 expects.
+type aspectRepoAdapter struct {
+	repo DeviceRepoForMarshaller
+}
+
+func (this aspectRepoAdapter) GetAspectNode(_ context.Context, id string) (models.AspectNode, error) {
+	return this.repo.GetAspectNode(id)
 }
