@@ -18,6 +18,8 @@ package connector
 
 import (
 	"context"
+	"errors"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -55,6 +57,7 @@ type Connector struct {
 	onlineCheck           OnlineChecker
 	devicerepo            *devicerepo.DeviceRepo
 	activatedDevices      *StoredDeviceIds
+	registeredDevices     *StoredDeviceIds // devices this deployment has sent to the device manager of the mgw
 	healthTracker         *health.Tracker
 }
 
@@ -101,7 +104,14 @@ func NewWithFactories(ctx context.Context, config configuration.Config, topicDes
 	if config.ActivateDevicesOnEvent {
 		activatedDevicesFile = config.ActivatedDevicesFile
 	}
+	if isFileLocation(activatedDevicesFile) && isFileLocation(config.RegisteredDevicesFile) && filepath.Clean(activatedDevicesFile) == filepath.Clean(config.RegisteredDevicesFile) {
+		return result, errors.New("activated_devices_file and registered_devices_file must not be the same file")
+	}
 	activatedDevices, err := LoadStoredDeviceIds(activatedDevicesFile)
+	if err != nil {
+		return result, err
+	}
+	registeredDevices, err := LoadStoredDeviceIds(config.RegisteredDevicesFile)
 	if err != nil {
 		return result, err
 	}
@@ -130,6 +140,7 @@ func NewWithFactories(ctx context.Context, config configuration.Config, topicDes
 		onlineCheck:           checker,
 		devicerepo:            repo,
 		activatedDevices:      activatedDevices,
+		registeredDevices:     registeredDevices,
 		healthTracker:         checker.Health(),
 	}
 	result.MaxCorrelationIdAge, err = time.ParseDuration(config.MaxCorrelationIdAge)

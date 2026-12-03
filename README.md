@@ -42,7 +42,8 @@ String. Duration. Interval between updates of Device-Informations. If an update 
 String. Directory. Location of Topic-Descriptions.
 
 #### delete_devices
-Boolean. Decides if removed devices should be deleted or markt as offline.
+Boolean. Decides if a device whose topic description has been removed is deleted from the local device manager of the MGW (`delete` on `device-manager/device/<connector_id>`). This also applies to devices that an earlier run has registered, see `registered_devices_file`. If false, nothing is sent and the device stays in the device manager with its last state.
+The deletion does not reach the platform: the device-cloud-connector (checked against its version of December 2026) neither deletes the device there nor removes it from the hub of the MGW.
 
 #### max_correlation_id_age
 String. Duration.
@@ -57,6 +58,11 @@ A device that has never been activated is not removed or deleted when its topic 
 
 #### activated_devices_file
 String. File location. Stores the local ids of activated devices, so that they are registered immediately after a restart. Only used if `activate_devices_on_event` is set. Empty or `-` keeps the ids only in memory. In a container this file should be on a persistent volume. It must not be placed inside `device_descriptions_dir`, because every json file there is read as topic description.
+
+#### registered_devices_file
+String. File location. Stores the local ids of the devices this deployment has registered at the device manager of the MGW. After a restart, every stored device without topic description is deleted from the device manager (if `delete_devices` is set), e.g. after a change of `generator_filter_devices_by_attribute`. Without this file such devices would stay in the device manager until it restarts, and the device-cloud-connector would add them to the hub of this MGW again on every synchronisation, even if another MGW serves them.
+Devices are not deleted after a failed generation of topic descriptions, because the descriptions may be incomplete. Devices that have been registered before this file existed are unknown; they disappear only with a restart of the device manager.
+Empty or `-` keeps the ids only in memory. In a container this file should be on a persistent volume. It must not be placed inside `device_descriptions_dir` and must differ from `activated_devices_file`.
 
 #### generator_use
 Boolean. Decides if Topic-Descriptions should be generated.

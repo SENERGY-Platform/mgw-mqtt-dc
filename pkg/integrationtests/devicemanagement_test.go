@@ -27,6 +27,7 @@ import (
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/mgw"
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/mqtt"
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/util"
+	"path/filepath"
 	"reflect"
 	"sync"
 	"testing"
@@ -1175,5 +1176,89 @@ func TestSignaledDeviceInfoUpdateWithDelete(t *testing.T) {
 		a, _ := json.Marshal(deviceInfos)
 		e, _ := json.Marshal(expected)
 		t.Error(string(a), "\n", string(e))
+	}
+}
+
+// a device that an earlier run has registered and that has no topic description anymore after a restart,
+// e.g. because of a changed device filter, is deleted from the device manager of the mgw
+func TestDeviceRegisteredByEarlierRunIsDeletedAfterRestart(t *testing.T) {
+	wg := &sync.WaitGroup{}
+	defer wg.Wait()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	mqttPort, _, err := docker.Mqtt(ctx, wg)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	conf := configuration.Config{
+		ConnectorId:           "test",
+		MgwMqttBroker:         "tcp://localhost:" + mqttPort,
+		MgwMqttClientId:       "mgwclientid",
+		Debug:                 true,
+		MqttCmdClientId:       "mqttcmdclientid",
+		MqttEventClientId:     "mqtteventclientid",
+		MqttBroker:            "tcp://localhost:" + mqttPort,
+		DeleteDevices:         true,
+		MaxCorrelationIdAge:   "1m",
+		RegisteredDevicesFile: filepath.Join(t.TempDir(), "registered_devices.json"),
+	}
+
+	mqttListener, err := mqtt.New(ctx, conf.MqttBroker, "testlistener", "", "", conf.MqttInsecureSkipVerify)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deviceUpdates := util.NewSyncMap[[]mgw.DeviceInfoUpdate]()
+	err = mqttListener.Subscribe(mgw.DeviceManagerTopic+"/"+conf.ConnectorId, 2, func(topic string, _ bool, payload []byte) {
+		update := mgw.DeviceInfoUpdate{}
+		if err := json.Unmarshal(payload, &update); err != nil {
+			t.Error(err)
+			return
+		}
+		deviceUpdates.Update(topic, func(updates []mgw.DeviceInfoUpdate) []mgw.DeviceInfoUpdate {
+			return append(updates, update)
+		})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	getUpdates := func() []mgw.DeviceInfoUpdate {
+		updates, _ := deviceUpdates.Get(mgw.DeviceManagerTopic + "/" + conf.ConnectorId)
+		return updates
+	}
+
+	d1 := mocks.TopicDesc{DeviceName: "d1", DeviceType: "dt1", DeviceId: "1", ServiceId: "1", EventTopic: "1/1"}
+	d2 := mocks.TopicDesc{DeviceName: "d2", DeviceType: "dt1", DeviceId: "2", ServiceId: "1", EventTopic: "2/1"}
+	start := func(ctx context.Context, descs ...mocks.TopicDesc) {
+		_, err := connector.NewWithFactories(ctx, conf, connector.NewTopicDescriptionProvider(func(config configuration.Config, repo *devicerepo.DeviceRepo) ([]mocks.TopicDesc, error) {
+			return descs, nil
+		}), connector.NewMgwFactory(mgw.New), connector.NewMqttFactory(mqtt.New))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	firstCtx, stopFirst := context.WithCancel(ctx)
+	start(firstCtx, d1, d2)
+	time.Sleep(1 * time.Second)
+	stopFirst()
+	time.Sleep(1 * time.Second)
+	if updates := getUpdates(); len(updates) != 2 {
+		t.Fatalf("expected registration of two devices, got %#v", updates)
+	}
+
+	start(ctx, d2)
+	time.Sleep(1 * time.Second)
+
+	updates := getUpdates()[2:]
+	deleted := []string{}
+	for _, update := range updates {
+		if update.Method == "delete" {
+			deleted = append(deleted, update.DeviceId)
+		}
+	}
+	if !reflect.DeepEqual(deleted, []string{"1"}) {
+		t.Errorf("expected deletion of device 1 only, got %#v", updates)
 	}
 }

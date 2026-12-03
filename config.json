@@ -18,6 +18,7 @@
     "error_deduplication_period": "1h",
     "activate_devices_on_event": false,
     "activated_devices_file": "activated_devices.json",
+    "registered_devices_file": "registered_devices.json",
 
     "generator_use": false,
     "generator_auth_username": "",

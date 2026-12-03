@@ -119,22 +119,27 @@ type activationEnv struct {
 	mqtt      *recordingMqtt
 	mux       sync.Mutex
 	descs     []mocks.TopicDesc
+	err       error // returned by the topic description provider together with descs
 	t         *testing.T
 }
 
 func newActivationEnv(t *testing.T, activateOnEvent bool, location string, descs ...mocks.TopicDesc) *activationEnv {
+	return newConnectorEnv(t, configuration.Config{
+		DeleteDevices:          true,
+		ActivateDevicesOnEvent: activateOnEvent,
+		ActivatedDevicesFile:   location,
+	}, descs...)
+}
+
+func newConnectorEnv(t *testing.T, config configuration.Config, descs ...mocks.TopicDesc) *activationEnv {
 	env := &activationEnv{descs: descs, t: t, mgw: &recordingMgw{}, mqtt: &recordingMqtt{handlers: map[string]func(string, bool, []byte){}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	var err error
-	env.connector, err = NewWithFactories(ctx, configuration.Config{
-		DeleteDevices:          true,
-		ActivateDevicesOnEvent: activateOnEvent,
-		ActivatedDevicesFile:   location,
-	}, NewTopicDescriptionProvider(func(config configuration.Config, repo *devicerepo.DeviceRepo) ([]mocks.TopicDesc, error) {
+	env.connector, err = NewWithFactories(ctx, config, NewTopicDescriptionProvider(func(config configuration.Config, repo *devicerepo.DeviceRepo) ([]mocks.TopicDesc, error) {
 		env.mux.Lock()
 		defer env.mux.Unlock()
-		return slices.Clone(env.descs), nil
+		return slices.Clone(env.descs), env.err
 	}), func(ctx context.Context, config configuration.Config, refreshNotifier func()) (MgwClient, error) {
 		return env.mgw, nil
 	}, func(ctx context.Context, brokerUrl string, clientId string, username string, password string, insecureSkipVerify bool) (MqttClient, error) {
@@ -150,6 +155,12 @@ func (this *activationEnv) setDescriptions(descs ...mocks.TopicDesc) {
 	this.mux.Lock()
 	defer this.mux.Unlock()
 	this.descs = descs
+}
+
+func (this *activationEnv) setProviderError(err error) {
+	this.mux.Lock()
+	defer this.mux.Unlock()
+	this.err = err
 }
 
 // update runs a topic update and discards the mgw calls of earlier steps

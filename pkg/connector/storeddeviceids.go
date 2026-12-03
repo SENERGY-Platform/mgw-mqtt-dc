@@ -25,7 +25,7 @@ import (
 	"sync"
 )
 
-// StoredDeviceIds holds a set of local device ids, e.g. the ids of the activated devices.
+// StoredDeviceIds holds a set of local device ids, e.g. the activated or the registered devices.
 // if a file location is set, the ids are stored in this file, so that they survive a restart.
 type StoredDeviceIds struct {
 	mux      sync.Mutex
@@ -33,8 +33,13 @@ type StoredDeviceIds struct {
 	location string
 }
 
+// isFileLocation reports whether location names a file; empty and "-" keep the ids only in memory
+func isFileLocation(location string) bool {
+	return location != "" && location != "-"
+}
+
 func LoadStoredDeviceIds(location string) (result *StoredDeviceIds, err error) {
-	if location == "-" {
+	if !isFileLocation(location) {
 		location = ""
 	}
 	result = &StoredDeviceIds{ids: map[string]bool{}, location: location}
@@ -63,6 +68,22 @@ func (this *StoredDeviceIds) Contains(id string) bool {
 	this.mux.Lock()
 	defer this.mux.Unlock()
 	return this.ids[id]
+}
+
+// Ids returns the stored ids in sorted order
+func (this *StoredDeviceIds) Ids() []string {
+	this.mux.Lock()
+	defer this.mux.Unlock()
+	return this.sortedIds()
+}
+
+func (this *StoredDeviceIds) sortedIds() []string {
+	ids := make([]string, 0, len(this.ids))
+	for id := range this.ids {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	return ids
 }
 
 func (this *StoredDeviceIds) Add(id string) error {
@@ -97,12 +118,7 @@ func (this *StoredDeviceIds) store() error {
 	if this.location == "" {
 		return nil
 	}
-	ids := make([]string, 0, len(this.ids))
-	for id := range this.ids {
-		ids = append(ids, id)
-	}
-	slices.Sort(ids)
-	content, err := json.Marshal(ids)
+	content, err := json.Marshal(this.sortedIds())
 	if err != nil {
 		return err
 	}

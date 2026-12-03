@@ -139,7 +139,7 @@ func (this *Connector) updateTopics() (err error) {
 		if _, ok := usedDevices[id]; !ok {
 			if _, ok2 := removedDevices[id]; !ok2 {
 				removedDevices[id] = true
-				if !this.deviceIsActive(id) {
+				if !this.deviceIsActive(id) && !this.registeredDevices.Contains(id) {
 					// the device has never been registered at the mgw
 					continue
 				}
@@ -154,6 +154,35 @@ func (this *Connector) updateTopics() (err error) {
 				}
 			}
 		}
+	}
+
+	// devices registered by an earlier run are missing in the registers, e.g. after a restart with a changed device filter.
+	// incomplete topic descriptions after a failed generation must not remove them.
+	if generationErr == nil {
+		for _, id := range this.registeredDevices.Ids() {
+			_, used := usedDevices[id]
+			_, rejected := rejectedDevices[id]
+			if used || rejected || removedDevices[id] {
+				continue
+			}
+			removedDevices[id] = true
+			this.config.GetLogger().Info("remove device that has been registered by an earlier run and has no topic description anymore", "deviceLocalId", id)
+			err = this.deleteDevice(id, "")
+			if err != nil {
+				return err
+			}
+		}
+	}
+
+	// rejected devices stay in the mgw and therefore stay registered
+	err = this.registeredDevices.Retain(func(id string) bool {
+		_, used := usedDevices[id]
+		_, rejected := rejectedDevices[id]
+		return used || rejected || !removedDevices[id]
+	})
+	if err != nil {
+		this.config.GetLogger().Error("unable to store registered devices", "error", err)
+		this.mgwClient.SendClientError("unable to store registered devices: " + util.MgwErrorMessage(err))
 	}
 
 	//find new devices to add/update
@@ -176,6 +205,7 @@ func (this *Connector) updateTopics() (err error) {
 			this.mgwClient.SendClientError("unable to send device info to mgw: " + util.MgwErrorMessage(err))
 			return err
 		}
+		this.storeRegisteredDevice(id)
 		if _, ok := oldDevices[id]; !ok || !wasActive {
 			if _, ok2 := addedDevices[id]; !ok2 {
 				addedDevices[id] = true
@@ -222,11 +252,19 @@ func (this *Connector) deviceIsActive(localDeviceId string) bool {
 }
 
 func (this *Connector) storeActivatedDevice(localDeviceId string) {
+	this.storeDeviceId(this.activatedDevices, localDeviceId, "activated devices")
+}
+
+func (this *Connector) storeRegisteredDevice(localDeviceId string) {
+	this.storeDeviceId(this.registeredDevices, localDeviceId, "registered devices")
+}
+
+func (this *Connector) storeDeviceId(store *StoredDeviceIds, localDeviceId string, name string) {
 	// Add keeps the id in memory even if the file could not be written
-	err := this.activatedDevices.Add(localDeviceId)
+	err := store.Add(localDeviceId)
 	if err != nil {
-		this.config.GetLogger().Error("unable to store activated devices", "error", err)
-		this.mgwClient.SendClientError("unable to store activated devices: " + util.MgwErrorMessage(err))
+		this.config.GetLogger().Error("unable to store "+name, "error", err)
+		this.mgwClient.SendClientError("unable to store " + name + ": " + util.MgwErrorMessage(err))
 	}
 }
 
@@ -254,6 +292,7 @@ func (this *Connector) activateDevice(desc TopicDescription) (active bool, err e
 	if err != nil {
 		return false, err
 	}
+	this.storeRegisteredDevice(id)
 	err = this.addDeviceCommandListener(desc)
 	if err != nil {
 		return false, err
@@ -284,14 +323,20 @@ func (this *Connector) addDeviceCommandListener(device DeviceDescription) (err e
 func (this *Connector) removeDevice(device DeviceDescription) error {
 	this.config.GetLogger().Debug("try to remove device", "deviceName", device.GetDeviceName(), "deviceLocalId", device.GetLocalDeviceId())
 	id := device.GetLocalDeviceId()
-	if this.config.DeleteDevices {
-		this.config.GetLogger().Info("delete device from platform", "deviceName", device.GetDeviceName(), "deviceLocalId", id)
-		err := this.mgwClient.RemoveDevice(id)
-		if err != nil {
-			return err
-		}
-	} else {
-		this.config.GetLogger().Info("topic description has ben removed but device deletion is disabled", "deviceName", device.GetDeviceName(), "deviceLocalId", id)
+	err := this.deleteDevice(id, device.GetDeviceName())
+	if err != nil {
+		return err
 	}
 	return this.mgwClient.StopListenToDeviceCommands(id)
+}
+
+// deleteDevice removes the device from the local device manager of the mgw, if config.DeleteDevices is set.
+// it does not delete the device on the platform.
+func (this *Connector) deleteDevice(localDeviceId string, deviceName string) error {
+	if !this.config.DeleteDevices {
+		this.config.GetLogger().Info("topic description has been removed but device deletion is disabled", "deviceName", deviceName, "deviceLocalId", localDeviceId)
+		return nil
+	}
+	this.config.GetLogger().Info("delete device from the device manager of the mgw", "deviceName", deviceName, "deviceLocalId", localDeviceId)
+	return this.mgwClient.RemoveDevice(localDeviceId)
 }

@@ -53,6 +53,7 @@ type Config struct {
 	ErrorDeduplicationPeriod string `json:"error_deduplication_period"`
 	ActivateDevicesOnEvent   bool   `json:"activate_devices_on_event"`
 	ActivatedDevicesFile     string `json:"activated_devices_file"`
+	RegisteredDevicesFile    string `json:"registered_devices_file"`
 
 	GeneratorUse bool `json:"generator_use"`
 
