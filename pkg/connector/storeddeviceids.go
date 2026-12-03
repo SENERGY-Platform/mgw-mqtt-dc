@@ -25,19 +25,19 @@ import (
 	"sync"
 )
 
-// ActivatedDevices holds the local ids of devices that have sent at least one event.
+// StoredDeviceIds holds a set of local device ids, e.g. the ids of the activated devices.
 // if a file location is set, the ids are stored in this file, so that they survive a restart.
-type ActivatedDevices struct {
+type StoredDeviceIds struct {
 	mux      sync.Mutex
 	ids      map[string]bool
 	location string
 }
 
-func LoadActivatedDevices(location string) (result *ActivatedDevices, err error) {
+func LoadStoredDeviceIds(location string) (result *StoredDeviceIds, err error) {
 	if location == "-" {
 		location = ""
 	}
-	result = &ActivatedDevices{ids: map[string]bool{}, location: location}
+	result = &StoredDeviceIds{ids: map[string]bool{}, location: location}
 	if location == "" {
 		return result, nil
 	}
@@ -59,13 +59,13 @@ func LoadActivatedDevices(location string) (result *ActivatedDevices, err error)
 	return result, nil
 }
 
-func (this *ActivatedDevices) Contains(id string) bool {
+func (this *StoredDeviceIds) Contains(id string) bool {
 	this.mux.Lock()
 	defer this.mux.Unlock()
 	return this.ids[id]
 }
 
-func (this *ActivatedDevices) Add(id string) error {
+func (this *StoredDeviceIds) Add(id string) error {
 	this.mux.Lock()
 	defer this.mux.Unlock()
 	if this.ids[id] {
@@ -76,7 +76,7 @@ func (this *ActivatedDevices) Add(id string) error {
 }
 
 // Retain removes all ids for which keep returns false
-func (this *ActivatedDevices) Retain(keep func(id string) bool) error {
+func (this *StoredDeviceIds) Retain(keep func(id string) bool) error {
 	this.mux.Lock()
 	defer this.mux.Unlock()
 	changed := false
@@ -93,7 +93,7 @@ func (this *ActivatedDevices) Retain(keep func(id string) bool) error {
 }
 
 // store writes into a temporary file and renames it, so that a crash does not leave a truncated file
-func (this *ActivatedDevices) store() error {
+func (this *StoredDeviceIds) store() error {
 	if this.location == "" {
 		return nil
 	}

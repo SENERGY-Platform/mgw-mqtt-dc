@@ -54,7 +54,7 @@ type Connector struct {
 	MaxCorrelationIdAge   time.Duration
 	onlineCheck           OnlineChecker
 	devicerepo            *devicerepo.DeviceRepo
-	activatedDevices      *ActivatedDevices
+	activatedDevices      *StoredDeviceIds
 	healthTracker         *health.Tracker
 }
 
@@ -101,7 +101,7 @@ func NewWithFactories(ctx context.Context, config configuration.Config, topicDes
 	if config.ActivateDevicesOnEvent {
 		activatedDevicesFile = config.ActivatedDevicesFile
 	}
-	activatedDevices, err := LoadActivatedDevices(activatedDevicesFile)
+	activatedDevices, err := LoadStoredDeviceIds(activatedDevicesFile)
 	if err != nil {
 		return result, err
 	}

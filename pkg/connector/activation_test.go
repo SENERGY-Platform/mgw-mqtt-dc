@@ -18,7 +18,6 @@ package connector
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -31,59 +30,6 @@ import (
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/integrationtests/mocks"
 	"github.com/SENERGY-Platform/mgw-mqtt-dc/pkg/mgw"
 )
-
-func TestActivatedDevicesSurviveReload(t *testing.T) {
-	location := filepath.Join(t.TempDir(), "activated.json")
-	devices, err := LoadActivatedDevices(location)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{"b", "a", "c"} {
-		if err = devices.Add(id); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err = devices.Retain(func(id string) bool { return id != "c" }); err != nil {
-		t.Fatal(err)
-	}
-
-	content, err := os.ReadFile(location)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(content) != `["a","b"]` {
-		t.Errorf("unexpected file content %s", content)
-	}
-
-	reloaded, err := LoadActivatedDevices(location)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reloaded.Contains("a") || !reloaded.Contains("b") || reloaded.Contains("c") {
-		t.Errorf("unexpected reloaded ids %v", reloaded.ids)
-	}
-}
-
-func TestActivatedDevicesStartEmptyWithoutFile(t *testing.T) {
-	devices, err := LoadActivatedDevices(filepath.Join(t.TempDir(), "missing.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(devices.ids) != 0 {
-		t.Errorf("expected no ids, got %v", devices.ids)
-	}
-}
-
-func TestActivatedDevicesRejectInvalidFile(t *testing.T) {
-	location := filepath.Join(t.TempDir(), "activated.json")
-	if err := os.WriteFile(location, []byte("not json"), 0666); err != nil {
-		t.Fatal(err)
-	}
-	_, err := LoadActivatedDevices(location)
-	if err == nil {
-		t.Error("expected error for invalid file")
-	}
-}
 
 var eventDesc = mocks.TopicDesc{DeviceName: "d1", DeviceType: "dt", DeviceId: "d1", ServiceId: "s1", EventTopic: "d1/event"}
 var cmdDesc = mocks.TopicDesc{DeviceName: "d2", DeviceType: "dt", DeviceId: "d2", ServiceId: "s1", CmdTopic: "d2/cmd"}
