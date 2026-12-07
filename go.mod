@@ -3,11 +3,11 @@ module github.com/SENERGY-Platform/mgw-mqtt-dc
 go 1.27
 
 require (
-	github.com/SENERGY-Platform/converter v0.0.19
+	github.com/SENERGY-Platform/converter v0.0.33
 	github.com/SENERGY-Platform/device-repository/v2 v2.2.2
-	github.com/SENERGY-Platform/device-repository/v3 v3.15.2
+	github.com/SENERGY-Platform/device-repository/v3 v3.16.1
 	github.com/SENERGY-Platform/go-service-base/struct-logger v0.8.2
-	github.com/SENERGY-Platform/marshaller v0.4.3
+	github.com/SENERGY-Platform/marshaller v0.4.4
 	github.com/SENERGY-Platform/mgw-cloud-proxy/cert-manager/lib v0.0.4
 	github.com/SENERGY-Platform/models/go v0.0.0-20261124133222-4fa8ec1f8523
 	github.com/SENERGY-Platform/platform-connector-lib v0.0.0-20261201110531-5ab657f248b1
