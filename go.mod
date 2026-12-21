@@ -3,13 +3,13 @@ module github.com/SENERGY-Platform/mgw-mqtt-dc
 go 1.27
 
 require (
-	github.com/SENERGY-Platform/converter v0.0.19
+	github.com/SENERGY-Platform/converter v0.0.34
 	github.com/SENERGY-Platform/device-repository/v2 v2.2.2
-	github.com/SENERGY-Platform/device-repository/v3 v3.15.2
+	github.com/SENERGY-Platform/device-repository/v3 v3.19.1
 	github.com/SENERGY-Platform/go-service-base/struct-logger v0.8.2
-	github.com/SENERGY-Platform/marshaller v0.4.3
+	github.com/SENERGY-Platform/marshaller v0.4.4
 	github.com/SENERGY-Platform/mgw-cloud-proxy/cert-manager/lib v0.0.4
-	github.com/SENERGY-Platform/models/go v0.0.0-20261124133222-4fa8ec1f8523
+	github.com/SENERGY-Platform/models/go v0.0.0-20261210081758-236b35840102
 	github.com/SENERGY-Platform/platform-connector-lib v0.0.0-20261201110531-5ab657f248b1
 	github.com/SENERGY-Platform/service-commons v0.0.0-20261201094949-965e4db3037c
 	github.com/eclipse/paho.mqtt.golang v1.5.2
@@ -29,7 +29,7 @@ require (
 	github.com/SENERGY-Platform/gin-middleware v0.14.5 // indirect
 	github.com/SENERGY-Platform/go-env-loader v0.5.4 // indirect
 	github.com/SENERGY-Platform/go-service-base/config-hdl v1.2.0 // indirect
-	github.com/SENERGY-Platform/permissions-v2 v1.2.1 // indirect
+	github.com/SENERGY-Platform/permissions-v2 v1.3.0 // indirect
 	github.com/bytedance/gopkg v0.1.4 // indirect
 	github.com/bytedance/sonic v1.15.5 // indirect
 	github.com/bytedance/sonic/loader v0.5.3 // indirect
